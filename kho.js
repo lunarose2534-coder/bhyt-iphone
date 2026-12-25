@@ -10,7 +10,7 @@ async function lam(bang, kieu, viec) {
   return new Promise((ok, hong) => {
     const t = db.transaction(bang, kieu), y = viec(t.objectStore(bang));
     t.oncomplete = () => ok(y.result);
-    t.onerror = t.onabort = () => hong(t.error);
+    t.onerror = t.onabort = () => hong(t.error || y.error || new Error('KHO_TU_CHOI'));
   });
 }
 export const layGoi = () => lam('goi', 'readonly', k => k.get('goi'));

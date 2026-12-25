@@ -17,7 +17,7 @@ async function moMay(goi) {
     py.unpackArchive(await (await fetch('./py/' + ten)).arrayBuffer(), 'wheel');
   khoaMang();
   for (const t of ['/nha', '/vao', '/ra']) py.FS.mkdirTree(t);
-  py.FS.writeFile('/goi.zip', new Uint8Array(goi));
+  py.FS.writeFile('/goi.zip', new Uint8Array(goi), {canOwn: true});  // dùng thẳng vùng nhớ này, không chép thêm một bản
   cau = py.runPython(`
 import hashlib, json, os, zipfile
 os.chdir('/nha')

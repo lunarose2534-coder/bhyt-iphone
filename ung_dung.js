@@ -6,8 +6,10 @@ let may = null, san = false, dangRa = null, manHinh = null, dongHo = null;
 
 const loi = chu => { $('bao').textContent = chu || ''; hien('bao', !!chu); };
 const trangThai = chu => { $('trang_thai').textContent = chu; };
+const KHONG_DOC = 'Không đọc được tệp đã chọn. Nếu tệp còn trên iCloud, mở ứng dụng Tệp, tải về máy rồi chọn lại.';
 const GOI_HONG = {BadZipFile: 'Tệp này không phải gói phần mềm cho iPhone.', GOI_SAI_DINH_DANG: 'Tệp này không phải gói phần mềm cho iPhone.', GOI_SAI_MA_BAM: 'Gói bị hỏng khi chuyển sang máy. Chuyển lại từ máy Mac rồi nạp lại.',
   GOI_THIEU_HOAC_THUA_TEP: 'Gói bị thiếu tệp. Chuyển lại từ máy Mac rồi nạp lại.'};
+const khongCat = (gi, e) => e?.name === 'QuotaExceededError' ? `Máy không còn chỗ để giữ ${gi}.` : `Chưa giữ được ${gi} trong máy (${e?.name || e}).`;
 const chuLoi = l => Object.entries(GOI_HONG).find(([ma]) => l.includes(ma))?.[1] || 'Không mở được phần mềm (' + l + ').';
 
 function moMay(goi, khiXong) {
@@ -15,9 +17,10 @@ function moMay(goi, khiXong) {
   san = false;
   hien('moi', false); hien('chon', false);
   trangThai('Đang chuẩn bị, khoảng nửa phút…');
-  may = new Worker('./may.js', {type: 'module'});
-  may.onerror = () => { may = null; ketThuc(); trangThai('Phần mềm bị dừng.'); loi('Phần mềm dừng giữa chừng, thường do máy thiếu bộ nhớ. Đóng hẳn ứng dụng rồi mở lại, và rà ít hồ sơ hơn một lần.'); };
-  may.onmessage = ({data}) => ({
+  const nay = may = new Worker('./may.js', {type: 'module'});
+  nay.onerror = () => { if (may !== nay) return; may = null; ketThuc(); trangThai('Phần mềm bị dừng.'); loi('Phần mềm dừng giữa chừng, thường do máy thiếu bộ nhớ. Đóng hẳn ứng dụng rồi mở lại, và rà ít hồ sơ hơn một lần.'); };
+  // Tin còn sót của luồng đã dừng thì bỏ.
+  nay.onmessage = ({data}) => may === nay && ({
     san_sang() { san = true; trangThai('Sẵn sàng. Không cần mạng.'); $('ban').textContent = 'Phần mềm ' + data.ban + (data.thieu ? '. Gói này thiếu: ' + data.thieu + '. Phần nào dựa vào các tệp ấy sẽ không chạy.' : ''); hien('chon', true); hien('doi_goi', true); khiXong?.(true); },
     khong_mo() { trangThai('Chưa có phần mềm trong máy.'); loi(chuLoi(data.loi)); hien('moi', true); khiXong?.(false); },
     tien_do() { const {thu, tong} = data.tin; $('chay_thanh').max = tong; $('chay_thanh').value = thu - 1; dangRa.chu = `Hồ sơ ${thu} trên ${tong}`; veGio(); },
@@ -25,11 +28,18 @@ function moMay(goi, khiXong) {
     async xong() {
       const b = {id: data.luot + '-' + crypto.randomUUID().slice(0, 8), luc: Date.now(), ban: data.ban, ho_so: data.ho_so, html: data.html, kem: data.kem};
       ketThuc();
-      try { await kho.catBaoCao(b); } catch { loi('Máy không còn chỗ để giữ báo cáo này. Xem và gửi đi trước khi đóng ứng dụng.'); }
+      try { await kho.catBaoCao(b); } catch (e) { loi(khongCat('báo cáo này', e) + ' Xem và gửi đi trước khi đóng ứng dụng.'); }
       await veDanhSach(); mo(b);
     },
   })[data.loai]?.();
-  goi.arrayBuffer().then(b => may.postMessage({viec: 'mo', goi: b}, [b]));
+  nay.postMessage({viec: 'mo', goi}, [goi]);
+}
+
+// Mở phần mềm đang cất trong máy; chưa có thì mời nạp.
+async function moLai() {
+  const goi = await kho.layGoi();
+  if (goi) return moMay(goi);
+  trangThai('Chưa có phần mềm trong máy.'); hien('moi', true);
 }
 
 function veGio() {
@@ -43,7 +53,7 @@ function ketThuc() {
   hien('chay', false); hien('chon', san); $('doi_goi').disabled = false;
 }
 
-const giuManHinh = async () => { try { manHinh = await navigator.wakeLock?.request('screen'); } catch { /* máy không cho thì thôi */ } };
+const giuManHinh = async () => { try { const k = await navigator.wakeLock?.request('screen'); if (dangRa) manHinh = k; else k?.release(); } catch { /* máy không cho thì thôi */ } };
 document.addEventListener('visibilitychange', () => { if (dangRa && !document.hidden) giuManHinh(); });
 
 // Tên trùng: tệp Word vào thư mục riêng để giữ nguyên tên (tên là mã hồ sơ); PDF thêm số để vẫn nằm chung chỗ với phiếu khác của người bệnh.
@@ -61,12 +71,12 @@ async function ra(tep) {
   tep = tep.filter(f => !/(^|\/)\./.test(f.webkitRelativePath || f.name));
   if (!tep.length || !san) return;
   loi(''); hien('chon', false); hien('chay', true); $('chay_thanh').value = 0; $('doi_goi').disabled = true;
-  dangRa = {tu: Date.now(), chu: `Đang đọc ${tep.length} tệp`}; veGio(); dongHo = setInterval(veGio, 1000); giuManHinh();
+  const luot = dangRa = {tu: Date.now(), chu: `Đang đọc ${tep.length} tệp`}; veGio(); dongHo = setInterval(veGio, 1000); giuManHinh();
   try {
     const duong = datDuong(tep), gui = [];
     for (const [i, f] of tep.entries()) gui.push({duong: duong[i], noi_dung: await f.arrayBuffer()});
-    may.postMessage({viec: 'ra', tep: gui}, gui.map(g => g.noi_dung));
-  } catch { ketThuc(); loi('Không đọc được tệp đã chọn. Nếu tệp còn trên iCloud, mở ứng dụng Tệp, tải về máy rồi chọn lại.'); }
+    if (dangRa === luot) may.postMessage({viec: 'ra', tep: gui}, gui.map(g => g.noi_dung));  // khác nghĩa là đã bấm Dừng trong lúc đọc tệp
+  } catch { if (dangRa === luot) { ketThuc(); loi(KHONG_DOC); } }
 }
 
 const ngayGio = t => new Date(t).toLocaleString('vi-VN', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
@@ -120,23 +130,22 @@ for (const [nut, o] of [['chon_tep', 'tep'], ['chon_tm', 'thu_muc'], ['nap_goi',
 for (const o of ['tep', 'thu_muc']) $(o).onchange = e => { const t = [...e.target.files]; e.target.value = ''; ra(t); };
 $('goi').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  const goi = new Blob([await f.arrayBuffer()]); e.target.value = '';
   loi('');
-  // Chỉ thay bản đang có khi gói mới đã mở được.
-  moMay(goi, async ok => {
-    if (ok) { try { await kho.catGoi(goi); navigator.storage?.persist?.(); } catch { loi('Máy không còn chỗ để giữ phần mềm.'); } return; }
-    const cu = await kho.layGoi(); if (cu) moMay(cu);
+  let goi;
+  try { goi = await f.arrayBuffer(); } catch { return loi(KHONG_DOC); } finally { e.target.value = ''; }
+  // Chỉ thay bản đang có khi gói mới đã mở được. Cất nguyên dãy byte: Safari có lúc không cất hoặc không mở lại được Blob.
+  moMay(goi.slice(0), async ok => {
+    if (ok) { try { await kho.catGoi(goi); navigator.storage?.persist?.(); } catch (l) { loi(khongCat('phần mềm', l) + ' Mở ứng dụng từ biểu tượng trên màn hình chính, không dùng thẻ riêng tư, rồi nạp lại.'); } return; }
+    moLai();
   });
 };
-$('dung').onclick = async () => { may?.terminate(); san = false; ketThuc(); trangThai('Đang dừng…'); moMay(await kho.layGoi()); };
+$('dung').onclick = () => { may?.terminate(); san = false; ketThuc(); trangThai('Đang dừng…'); moLai(); };
 $('xoa_het').onclick = async () => { if (confirm('Xóa mọi báo cáo trên máy này?')) { await kho.xoaHet(); veDanhSach(); } };
 
 (async () => {
   try {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./ngoai_tuyen.js').catch(() => loi('Chưa lưu được ứng dụng để dùng khi không có mạng. Mở lại một lần khi có mạng.'));
     await veDanhSach();
-    const goi = await kho.layGoi();
-    if (goi) return moMay(goi);
-    trangThai('Chưa có phần mềm trong máy.'); hien('moi', true);
+    await moLai();
   } catch { trangThai('Không mở được kho trong máy.'); loi('Safari đang ở chế độ duyệt riêng tư hoặc máy hết chỗ. Mở ứng dụng từ biểu tượng trên màn hình chính.'); }
 })();
