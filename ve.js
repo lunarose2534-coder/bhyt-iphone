@@ -7,6 +7,10 @@ export function tao(the, thuoc = {}, ...con) {
   e.append(...con.filter(c => c != null && c !== false));
   return e;
 }
+// Mảnh ảnh đã cắt (ImageBitmap) → phần tử để đặt lên màn
+export const manh = (b, lop) => { const c = tao('canvas', {className: lop, 'aria-hidden': 'true'}); if (b) { c.width = b.width; c.height = b.height; c.getContext('bitmaprenderer').transferFromImageBitmap(b); } return c; };
+// Dọn một vùng màn, trả ngay bộ nhớ của các mảnh ảnh trong đó thay vì chờ trình duyệt dọn
+export const don = khung => { for (const c of khung.querySelectorAll('canvas')) c.width = c.height = 0; khung.replaceChildren(); };
 export const nut = (chu, lop, lam, them = {}) => tao('button', {type: 'button', textContent: chu, className: lop, onclick: lam, ...them});
 
 // Hàng nút chọn một trong vài thứ. Bấm lại vào nút đang chọn thì bỏ chọn, trừ khi ``giu``.

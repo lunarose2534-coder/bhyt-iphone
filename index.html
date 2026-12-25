@@ -29,10 +29,11 @@
 
   <section id="tu_anh" class="khoi" hidden>
     <h2>Bệnh án từ ảnh chụp</h2>
-    <p class="nhe">Chụp phiếu khí máu, xét nghiệm, sinh hiệu in máy của một người bệnh. Phần mềm đọc số cho bác sĩ soát, rồi tự rà như một bệnh án.</p>
-    <div class="chup"><button class="chinh" id="nhap_chup" type="button">Chụp phiếu</button><button id="nhap_chon" type="button">Chọn ảnh</button></div>
+    <p class="nhe">Chụp tờ điều trị, phiếu khí máu, xét nghiệm, sinh hiệu của một người bệnh. Phần mềm đọc cho bác sĩ soát, ghép thành bệnh án rồi tự rà. Chỉ đọc được bản in máy hoặc màn hình, chưa đọc được chữ viết tay.</p>
+    <div class="chup"><button class="chinh" id="nhap_chup" type="button">Chụp tờ điều trị, phiếu</button><button id="nhap_chon" type="button">Chọn ảnh</button></div>
     <div id="nhap_co" hidden>
       <ul id="ds_anh"></ul>
+      <p id="nhap_nhac" class="nhe" role="status" hidden></p>
       <div class="o"><label for="nhap_tuoi">Tuổi</label><input id="nhap_tuoi" inputmode="decimal" autocomplete="off" enterkeyhint="done"><span class="dv">năm</span></div>
       <div class="o doc"><span class="nhan">Giới</span><div id="nhap_gioi"></div></div>
       <div class="o doc"><label for="nhap_cd">Chẩn đoán, nếu có</label><textarea id="nhap_cd" rows="2" autocomplete="off" placeholder="Ví dụ: Viêm phổi (J18.9)"></textarea></div>

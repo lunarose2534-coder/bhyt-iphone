@@ -1,7 +1,8 @@
 import * as kho from './kho.js';
 import {$, hien, tao, nut, chonMot} from './ve.js';
 import {moTinh} from './tinh.js';
-import {moChup, giaiPhong} from './chup.js';
+import {moChup} from './chup.js';
+import {suaMuc} from './soat_to.js';
 
 const NGAY = 86400000, GIU = 7 * NGAY;
 let may = null, san = false, mau = null, daLuu = null, dangRa = null, manHinh = null, dongHo = null, maHoi = 0;
@@ -92,7 +93,6 @@ export function datDuong(tep) {
 async function ra(tep) {
   tep = tep.filter(f => !/(^|\/)\./.test(f.webkitRelativePath || f.name));
   if (!tep.length || !san) return;
-  giaiPhong();               // trả lại bộ nhớ của bộ đọc chữ trước lượt rà lớn
   const luot = batDau({chu: `Đang đọc ${tep.length} tệp`});
   try {
     const duong = datDuong(tep), gui = [];
@@ -131,9 +131,9 @@ async function mo(b) {
 addEventListener('message', e => { if (dangXem && e.source === $('khung').contentWindow && e.data === 'san_sang') e.source.postMessage(dangXem.html, '*'); });
 $('ve').onclick = () => { dangXem = null; $('khung').removeAttribute('srcdoc'); hien('xem', false); hien('nha', true); };
 
-// ---------------------------------------------------------------- bệnh án ghép từ các phiếu đã chụp
+// ---------------------------------------------------------------- bệnh án ghép từ các phiếu và tờ điều trị đã chụp
 
-// Chỉ có số bác sĩ đã soát, không có ảnh. Cất trong máy để chụp dở vẫn còn khi iPhone đóng ứng dụng; tự xóa sau 7 ngày như báo cáo.
+// Mỗi thứ trong ``trang`` là một phiếu (có ``so``) hay một lần ghi trên tờ điều trị (có ``dien_bien``, ``y_lenh``). Chỉ có số và chữ bác sĩ đã soát, không có ảnh. Cất trong máy để chụp dở vẫn còn khi iPhone đóng ứng dụng; tự xóa sau 7 ngày như báo cáo.
 // ``lan`` tăng mỗi khi có thay đổi, để biết báo cáo đang có đã cũ so với số hiện tại chưa.
 const nhapMoi = () => ({id: crypto.randomUUID(), luc: Date.now(), tuoi: '', gioi: '', chan_doan: '', trang: [], lan: 0, ra: null});
 const cu = () => nhap.ra && nhap.ra.lan !== nhap.lan;
@@ -153,9 +153,20 @@ function veNhap() {
   hien('tu_anh', san && !!mau); veRa($('nhap_ra')); tinh.veRa();
   const co = nhap.trang.length > 0;
   for (const id of ['nhap_co', 'nguoi_moi']) hien(id, co);
-  $('ds_anh').replaceChildren(...nhap.trang.map(t => tao('li', {}, tao('button', {type: 'button', className: 'mo', onclick: () => xemSo(t)}, tao('b', {textContent: `${t.loai_mau ? 'Khí máu' : 'Phiếu'} ${t.ngay} ${t.gio}`}), tao('span', {className: 'nhe', textContent: t.so.filter(s => s.so).map(s => `${s.ten} ${s.so}`).join(', ')})),
-    nut('Xóa', 'xoa', () => { nhap.trang = nhap.trang.filter(x => x !== t); daSua(); veNhap(); }, {'aria-label': `Xóa phiếu ${t.ngay} ${t.gio}`, disabled: !!dangRa}))));
+  $('ds_anh').replaceChildren(...nhap.trang.map(t => tao('li', {}, tao('button', {type: 'button', className: 'mo', onclick: () => t.so ? xemSo(t) : suaLanGhi(t)}, tao('b', {textContent: `${tenTrang(t)} ${t.ngay} ${t.gio}`}), tao('span', {className: 'nhe tom_tat', textContent: tomTat(t)})),
+    nut('Xóa', 'xoa', () => { nhap.trang = nhap.trang.filter(x => x !== t); daSua(); veNhap(); }, {'aria-label': `Xóa ${tenTrang(t).toLowerCase()} ${t.ngay} ${t.gio}`, disabled: !!dangRa}))));
+  $('nhap_nhac').textContent = (nhap.nhac || []).join(' '); hien('nhap_nhac', co && !!nhap.nhac?.length);
   $('nhap_ra_lai').disabled = !!dangRa; $('nhap_ra_lai').textContent = nhap.ra ? 'Rà lại bệnh án này' : 'Rà bệnh án này';
+}
+const tenTrang = t => !t.so ? (t.tiep ? 'Tờ điều trị, phần tiếp' : 'Tờ điều trị') : t.loai_mau ? 'Khí máu' : 'Phiếu';
+const tomTat = t => t.so ? t.so.filter(s => s.so).map(s => `${s.ten} ${s.so}`).join(', ') : [t.dien_bien, t.y_lenh].filter(Boolean).join(' ').replace(/\n/g, ' ');
+// Xem, sửa lại chữ của một lần ghi trên tờ điều trị
+function suaLanGhi(t) {
+  if (dangRa) return;
+  hien('nha', false); hien('soat', true);
+  const dong = () => { hien('soat', false); hien('nha', true); $('soat_than').replaceChildren(); $('soat_bo').textContent = '‹ Bỏ ảnh'; $('soat_bo').onclick = cuBo; }, cuBo = $('soat_bo').onclick;
+  $('soat_bo').textContent = '‹ Quay lại'; $('soat_bo').onclick = dong;
+  suaMuc(t, moi => { const sua = Object.keys(moi).some(k => moi[k] !== (t[k] || '')); Object.assign(t, moi); dong(); if (sua) { nhap.trang.sort(theoGio); daSua(); veNhap(); raNhap(); } });
 }
 function veNguoi() {
   $('nhap_tuoi').value = nhap.tuoi; $('nhap_cd').value = nhap.chan_doan;
@@ -182,12 +193,12 @@ async function raNhap() {
 }
 function nguoiMoi() { nhap = nhapMoi(); catNhap(); veNguoi(); veNhap(); }
 
-const thuTu = p => p.ngay.split('/').reverse().join('') + p.gio, theoGio = (a, b) => thuTu(a) < thuTu(b) ? -1 : 1;
+const thuTu = p => p.ngay.split('/').reverse().join('') + p.gio + +!!p.tiep, theoGio = (a, b) => thuTu(a) < thuTu(b) ? -1 : 1;
 const dien = t => tinh.dien([...t.so.filter(s => s.so), ...(t.loai_mau ? [{khoa: 'loai_mau', chon: t.loai_mau}] : [])], t.id, `${t.gio} ngày ${t.ngay.slice(0, 5)}`);
 // Bấm vào một phiếu trong bệnh án: đưa số sang các mục tính, phiếu vừa bấm điền sau cùng
 async function xemSo(t) {
   if (!san) return;
-  tinh.xoa(); for (const x of nhap.trang.filter(x => x !== t)) dien(x);
+  tinh.xoa(); for (const x of nhap.trang.filter(x => x !== t && x.so)) dien(x);
   dien(t); if (nhap.tuoi) tinh.datTuoi(nhap.tuoi);
   moThe(t.so.some(s => s.khoa === 'ph') ? 'khi_mau' : 'thang_diem'); await tinh.xong(); tinh.denKetQua();
 }
@@ -201,34 +212,37 @@ async function nhanAnh(tep, tuMay) {
   loi('');
   // «Cùng người bệnh» là cùng với ai: với số vừa gõ tay ở mục tính, hoặc với bệnh án từ ảnh đang có.
   const oHoSo = theMo === 'ho_so', goTay = tinh.coSo() && !noi(), theoTay = goTay && !(oHoSo && nhap.trang.length), moi = nhap.trang.at(-1);
-  const dangCo = theoTay ? tinh.tomTat() : moi && !oHoSo ? [nhap.tuoi && nhap.tuoi + ' tuổi', nhap.gioi.toLowerCase(), `${nhap.trang.length} phiếu, mới nhất lúc ${moi.gio} ngày ${moi.ngay.slice(0, 5)}`].filter(Boolean).join(', ') : '';
-  const phieu = await doc(tep, {nguoi: theoTay ? {tuoi: tinh.lay('tuoi')?.so || '', gioi: ''} : nhap, dangCo}, tuMay ? () => $('may_anh').click() : null);
+  const dangCo = theoTay ? tinh.tomTat() : moi && !oHoSo ? [nhap.tuoi && nhap.tuoi + ' tuổi', nhap.gioi.toLowerCase(), `${nhap.trang.length} mục, mới nhất lúc ${moi.gio} ngày ${moi.ngay.slice(0, 5)}`].filter(Boolean).join(', ') : '';
+  const phieu = await doc(tep, {nguoi: theoTay ? {tuoi: tinh.lay('tuoi')?.so || '', gioi: ''} : nhap, dangCo, da_co: theoTay ? [] : nhap.trang.filter(t => !t.so)}, tuMay ? () => $('may_anh').click() : null);
   if (!phieu.length) return;
   const khac = phieu.some(p => p.khac);
   if (khac || theoTay) nhap = nhapMoi();
   if (khac || goTay && !theoTay) tinh.xoa();
-  for (const {id, ngay, gio, loai_mau, so, tuoi, gioi} of phieu.sort(theoGio)) {          // phiếu lấy sau cùng điền sau, nên mục tính giữ số mới nhất
-    nhap.trang.push({id, ngay, gio, loai_mau, so}); if (tuoi) nhap.tuoi = tuoi; if (gioi) nhap.gioi = gioi;
-    dien(nhap.trang.at(-1));
+  for (const p of phieu) for (const k of ['tuoi', 'gioi', 'chan_doan']) if (p[k]) nhap[k] = p[k];
+  const them = phieu.flatMap(p => p.muc || [{id: p.id, ngay: p.ngay, gio: p.gio, loai_mau: p.loai_mau, so: p.so}]), so = them.filter(t => t.so).sort(theoGio);
+  if (mau.to) ({trang: nhap.trang, nhac: nhap.nhac} = await hoi('gop', {trang: nhap.trang, moi: them})); else nhap.trang.push(...them);
+  nhap.trang.sort(theoGio); so.forEach(dien); if (nhap.tuoi && (so.length || noi())) tinh.datTuoi(nhap.tuoi);          // phiếu lấy sau cùng điền sau, nên mục tính giữ số mới nhất
+  daSua(); veNguoi(); veNhap();
+  if (!oHoSo && !so.length) { moThe('ho_so'); $('tu_anh').scrollIntoView({behavior: 'smooth', block: 'start'}); }          // tờ điều trị không có số nào cho mục tính
+  else if (!oHoSo) {
+    tinh.mo(theMo); await tinh.xong();
+    if (theMo === 'khi_mau' && !so.some(t => t.so.some(s => s.khoa === 'ph' || s.khoa === 'pco2'))) loi(`Phiếu này không có số khí máu. ${so.reduce((n, t) => n + t.so.length, 0)} số đọc được đã vào bệnh án từ ảnh ở mục Hồ sơ.`);
+    if (!$('tinh').hidden) tinh.denKetQua();
   }
-  nhap.trang.sort(theoGio); if (nhap.tuoi) tinh.datTuoi(nhap.tuoi);
-  daSua(); veNguoi(); veNhap(); if (!oHoSo) tinh.mo(theMo);
-  await tinh.xong();
-  if (!$('tinh').hidden) tinh.denKetQua();
   raNhap();
 }
 $('may_anh').onchange = e => { const t = [...e.target.files]; e.target.value = ''; nhanAnh(t, true); };
 $('thu_vien').onchange = e => { const t = [...e.target.files]; e.target.value = ''; nhanAnh(t, false); };
 $('nhap_chup').onclick = () => $('may_anh').click(); $('nhap_chon').onclick = () => $('thu_vien').click();
 $('nhap_ra_lai').onclick = raNhap;
-const hoiNguoiMoi = () => { if (confirm('Sang người bệnh khác? Số ở các mục tính và các phiếu trong bệnh án từ ảnh sẽ được xóa. Báo cáo đã rà vẫn còn.')) { tinh.xoa(); nguoiMoi(); } };
+const hoiNguoiMoi = () => { if (confirm('Sang người bệnh khác? Số ở các mục tính và bệnh án đang ghép từ ảnh sẽ được xóa. Báo cáo đã rà vẫn còn.')) { tinh.xoa(); nguoiMoi(); } };
 $('nguoi_moi').onclick = hoiNguoiMoi;
 
 const tinh = moTinh({
   hoi, trang: $('tinh'), tom: $('tom'), khiChup: o => $(o).click(), khiNap: () => $('goi').click(), veRa, khiXoa: () => noi() ? hoiNguoiMoi() : confirm('Xóa hết số đang có ở các mục tính?') && tinh.xoa(),
   khiSua(khoa, g) {           // sửa ở mục tính một số lấy từ ảnh, tuổi hay loại mẫu thì bệnh án từ ảnh cũng sửa theo
     if (!noi()) return;
-    const t = nhap.trang.find(t => t.id === g.anh), s = t?.so.find(x => x.khoa === khoa);
+    const t = nhap.trang.find(t => t.id === g.anh), s = t?.so?.find(x => x.khoa === khoa);
     if (khoa === 'tuoi') { nhap.tuoi = g.so; $('nhap_tuoi').value = g.so; }
     else if (khoa === 'loai_mau' && t) t.loai_mau = g.chon;
     else if (s) Object.assign(s, {so: g.so, don_vi: g.don_vi});

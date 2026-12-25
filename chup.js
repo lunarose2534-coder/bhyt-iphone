@@ -1,23 +1,44 @@
-// Chụp phiếu, đọc số ngay trong máy, cho bác sĩ so từng số với mảnh cắt từ ảnh rồi mới dùng. Ảnh không được lưu và không rời máy.
-import {$, hien, tao, nut, chonMot} from './ve.js';
+// Chụp phiếu hay tờ điều trị, đọc ngay trong máy, cho bác sĩ so với mảnh cắt từ ảnh rồi mới dùng. Ảnh không được lưu và không rời máy.
+import {$, hien, tao, nut, chonMot, manh, don} from './ve.js';
+import {soatTo, khungCan, NET_KEM} from './soat_to.js';
 
-const CANH = 4032, IM = 120000;          // cạnh dài tối đa của ảnh; bộ đọc nằm không quá lâu thì đóng để trả bộ nhớ
-let luong = null, henDong = 0, ma = 0, choDap = null;
+const CANH = 4032;          // cạnh dài tối đa của ảnh
+const QUA_MO = 'Ảnh nhòe quá, đọc sẽ sai nhiều nên không dùng. Chụp lại: để máy song song với tờ giấy, gần hơn, đủ sáng, chờ nét rồi mới bấm.';
+const LOI = {
+  KHONG_MO_BO_DOC: 'Không mở được bộ đọc chữ. Đóng hẳn ứng dụng rồi mở lại. Nếu vẫn vậy, mở ứng dụng một lần khi có mạng.',
+  BO_DOC_DUNG: 'Bộ đọc chữ dừng giữa chừng, thường do máy thiếu bộ nhớ. Đóng bớt ứng dụng khác rồi thử lại.',
+};
 
-function dongLuong() { luong?.terminate(); luong = null; choDap?.hong(new Error('DA_BO')); choDap = null; }
-function hoiLuong(tin, chuyen = [], bao) {
-  clearTimeout(henDong);
-  if (!luong) {
-    const nay = luong = new Worker('./doc_anh.js', {type: 'module'});
-    nay.onmessage = ({data}) => {
-      if (luong !== nay || data.ma !== choDap?.ma) return;
-      if (data.tong) return choDap.bao?.(data.da, data.tong);
-      const c = choDap; choDap = null; henDong = setTimeout(dongLuong, IM);
-      data.loi ? c.hong(new Error(data.loi)) : c.xong(data.kq);
-    };
-    nay.onerror = () => { if (luong === nay) { const c = choDap; choDap = null; dongLuong(); c?.hong(new Error('BO_DOC_DUNG')); } };
-  }
-  return new Promise((xong, hong) => { choDap = {ma: ++ma, xong, hong, bao}; luong.postMessage({ma, ...tin}, chuyen); });
+// Các bộ đọc chiếm vài trăm MB và chỉ đóng luồng mới trả lại được cho máy. Vì vậy luồng nào cũng chỉ sống đúng lúc cần: đọc xong là đóng, lúc bác sĩ soát thì không còn luồng nào mở.
+const luong = new Map();          // luồng đang mở → việc phải làm khi bị bỏ giữa chừng
+let luot = 0;
+function dongLuong(w) { w.terminate(); luong.delete(w); }
+function dongHet() { luot++; for (const [w, bo] of [...luong]) { dongLuong(w); bo(); } }
+// Mở một luồng, chờ nó tải đủ bộ đọc, hỏng thì thử lại → null khi không mở được. Mở lần lượt: không có mạng mà mở hai luồng cùng lúc thì Safari có lần không nạp được tệp cho luồng thứ hai.
+const moLuong = (tep, name = '', lan = 2) => new Promise(ok => {
+  const w = new Worker(tep, {type: 'module', name}), hong = () => { dongLuong(w); ok(lan ? moLuong(tep, name, lan - 1) : null); };
+  luong.set(w, () => ok(null)); w.onerror = hong; w.onmessage = ({data}) => data.san ? ok(w) : hong();
+});
+const hoiLuong = (w, tin, chuyen = [], bao) => new Promise((xong, hong) => {
+  luong.set(w, () => hong(new Error('DA_BO'))); w.onerror = () => hong(new Error('BO_DOC_DUNG'));
+  w.onmessage = ({data}) => data.tong ? bao(data.da, data.tong) : data.loi ? hong(new Error(data.loi)) : xong(data.kq);
+  w.postMessage(tin, chuyen);
+});
+
+// → {xoay, rong, cao, dong, anh: ảnh đã xoay đúng chiều}
+async function docAnh(anh, bao) {
+  const w = await moLuong('./doc_anh.js'); if (!w) throw new Error('KHONG_MO_BO_DOC');
+  const kq = await hoiLuong(w, {anh}, [anh], bao); dongLuong(w); return kq;
+}
+async function giuAnh(anh) {
+  const w = await moLuong('./cat_anh.js'); if (!w) throw new Error('KHONG_MO_BO_DOC');
+  w.postMessage({anh}, [anh]); return w;
+}
+// Hai bộ đọc chữ tiếng Việt, chỉ mở khi gặp tờ điều trị → [kết quả của từng bộ, hoặc null khi bộ ấy không chạy được]
+async function moViet() { const nay = luot, net = await moLuong('./doc_viet.js', 'net'); return [net, nay === luot ? await moLuong('./doc_viet.js', 'tu') : null]; }
+function docViet(ds, dai, bao) {
+  const da = [0, 0];
+  return Promise.all(ds.map((w, i) => w && hoiLuong(w, {dai: dai[i]}, dai[i].map(x => (x.diem || x.pgm).buffer), (n, tong) => { da[i] = n; bao(da[0] + da[1], 2 * tong); }).catch(() => null).then(kq => { dongLuong(w); return kq; })));
 }
 
 async function moAnh(tep) {
@@ -25,24 +46,23 @@ async function moAnh(tep) {
   if (t >= 1) return a;
   const c = new OffscreenCanvas(Math.round(a.width * t), Math.round(a.height * t)), b = c.getContext('2d');
   b.imageSmoothingQuality = 'high'; b.drawImage(a, 0, 0, c.width, c.height); a.close();
-  return c.transferToImageBitmap();
+  const nho = c.transferToImageBitmap(); c.width = c.height = 0; return nho;
 }
-const manh = (b, lop) => { const c = tao('canvas', {className: lop, 'aria-hidden': 'true'}); if (b) { c.width = b.width; c.height = b.height; c.getContext('bitmaprenderer').transferFromImageBitmap(b); } return c; };
 const hai = n => String(n).padStart(2, '0');
 
 // hoi: hỏi phần mềm trong gói; mau: bản khai ô nhập (để lấy các lựa chọn về người bệnh, loại mẫu)
 export function moChup({hoi, mau}) {
   let xong = null;           // đang có màn soát mở thì là hàm kết thúc nó
-  const dong = kq => { const x = xong; xong = null; hien('soat', false); hien('nha', true); $('soat_than').replaceChildren(); x?.(kq); };
-  $('soat_bo').onclick = () => { if (choDap) dongLuong(); dong(null); };
+  const dong = kq => { const x = xong; xong = null; dongHet(); hien('soat', false); hien('nha', true); don($('soat_than')); x?.(kq); };
+  $('soat_bo').onclick = () => dong(null);
 
   function cho(chu) {
     const thanh = tao('progress', {max: 1, value: 0}), dongChu = tao('p', {className: 'nhe', textContent: chu, role: 'status'});
-    $('soat_than').replaceChildren(tao('section', {className: 'khoi'}, tao('h2', {textContent: 'Đang đọc ảnh'}), thanh, dongChu, tao('p', {className: 'nhe', textContent: 'Đọc ngay trong máy, ảnh không gửi đi đâu.'})));
-    return (da, tong) => { thanh.max = tong; thanh.value = da; dongChu.textContent = `Đang đọc dòng ${da} trên ${tong}`; };
+    don($('soat_than')); $('soat_than').append(tao('section', {className: 'khoi'}, tao('h2', {textContent: 'Đang đọc ảnh'}), thanh, dongChu, tao('p', {className: 'nhe', textContent: 'Đọc ngay trong máy, ảnh không gửi đi đâu.'})));
+    return (da, tong, chu) => { thanh.max = tong; thanh.value = da; dongChu.textContent = chu || `Đang đọc dòng ${da} trên ${tong}`; };
   }
-  function hong(chu, khiChupLai) {
-    $('soat_than').replaceChildren(tao('section', {className: 'khoi'}, tao('h2', {textContent: 'Chưa đọc được'}), tao('p', {textContent: chu}), khiChupLai && nut('Chụp lại', 'chinh', khiChupLai)));
+  function hong(chu, khiChupLai, vanLay) {
+    $('soat_than').replaceChildren(tao('section', {className: 'khoi'}, tao('h2', {textContent: 'Chưa đọc được'}), tao('p', {textContent: chu}), khiChupLai && nut('Chụp lại', 'chinh', khiChupLai), vanLay && nut('Đây là phiếu kết quả, vẫn lấy số', 'phu', vanLay)));
   }
 
   // ``nguoi``: {tuoi, gioi} đang có; ``dangCo``: mô tả ngắn số của lần trước, có thì phải hỏi ảnh này cùng người bệnh ấy hay không
@@ -110,31 +130,66 @@ export function moChup({hoi, mau}) {
     });
   }
 
-  // Đọc và soát lần lượt từng ảnh → các phiếu bác sĩ đã nhận. ``khiChupLai``: mở lại máy ảnh.
+  // Ảnh là tờ điều trị: đọc lại các dòng của bảng bằng hai bộ đọc tiếng Việt, để phần mềm so chéo rồi cho bác sĩ soát.
+  async function docTo(chu, them, boiCanh, {cat, bao, bo, con}) {
+    const bao2 = (da, tong) => bao(da, tong, `Đây là tờ điều trị. Đang đọc kỹ chữ có dấu, dòng ${Math.min(them.length, (da >> 1) + 1)} trên ${them.length}`); bao2(0, 1);
+    const dong = them.map(i => ({k: chu.dong[i].k, so: (chu.dong[i].b || chu.dong[i].a).chu.length})), [dai, ds] = await Promise.all([hoiLuong(cat, {viec: 'dai', dong}), moViet()]);
+    const viet = await docViet(ds, dai, bao2); if (!con()) return null;
+    if (!viet.some(Boolean)) throw new Error('bộ đọc chữ tiếng Việt không mở được');
+    for (const [j, i] of them.entries()) { chu.dong[i].v = viet[0]?.[j] || null; chu.dong[i].t = viet[1]?.[j] || null; }
+    const r = await hoi('to', {...chu, da_co: boiCanh.da_co}); if (!con()) return null;
+    if (r.net < NET_KEM) return 'MO';
+    if (!r.muc.some(m => m.dien_bien.chu || m.y_lenh.chu)) return 'TRONG';
+    const can = khungCan(r); (await hoiLuong(cat, {viec: 'to', khung: can.map(([k, loai]) => [k, loai])})).forEach((b, i) => can[i][2](b)); if (!con()) return null;
+    dongLuong(cat);
+    return Promise.race([soatTo(r, {...boiCanh, thieuBo: !viet.every(Boolean)}), bo]);
+  }
+
+  // Đọc và soát lần lượt từng ảnh → các phiếu, tờ điều trị bác sĩ đã nhận. ``khiChupLai``: mở lại máy ảnh.
   return async function doc(tep, boiCanh, khiChupLai) {
     const ra = [], [bo, huy] = (() => { let h; return [new Promise(ok => { h = ok; }), () => h('BO')]; })();
+    const con = () => xong === huy;          // lượt này còn đang mở, chưa bị bỏ hay thay bằng lượt khác
     xong = huy; hien('nha', false); hien('soat', true);
     for (const [i, f] of tep.entries()) {
       hien('soat_cuoi', false); $('soat_ten').textContent = tep.length > 1 ? `Ảnh ${i + 1} trên ${tep.length}` : 'Đọc ảnh';
       const bao = cho('Đang mở bộ đọc chữ'), lai = khiChupLai && (() => { dong(null); khiChupLai(); });
       try {
         let anh; try { anh = await moAnh(f); } catch { hong('Không mở được ảnh này. Chọn ảnh khác hoặc chụp lại.', lai); await bo; break; }
-        const chu = await Promise.race([hoiLuong({viec: 'doc', anh}, [anh], bao), bo]); if (chu === 'BO') break;
-        const r = await hoi('phieu', chu); if (!xong) break;
-        if (!r.so.some(s => s.khoa !== 'tuoi')) { hong(r.so_dong ? 'Không nhận ra chỉ số nào trong ảnh. Chụp thẳng, đủ sáng, lấy trọn phiếu; phiếu phải in máy, chưa đọc được chữ viết tay.' : 'Không thấy chữ trong ảnh.', lai); await bo; break; }
+        if (!con()) break;
+        const {anh: ngang, ...chu} = await docAnh(anh, bao);
+        // Ảnh sau trong cùng loạt nối tiếp ảnh trước: người bệnh đang giữ và những lần ghi đã có (``da_co``) lấy cả từ các ảnh vừa soát.
+        const moi = ra.some(p => p.khac), da_co = [...(moi ? [] : boiCanh.da_co), ...ra.flatMap(p => p.muc || [])], r = await hoi('phieu', {...chu, nhan_to: true, da_co}); if (!con()) break;
+        const nguoi = ra.reduce((a, p) => ({tuoi: p.tuoi || a.tuoi, gioi: p.gioi || a.gioi, chan_doan: p.chan_doan || a.chan_doan}), moi ? {} : boiCanh.nguoi);
+        const canh = {...boiCanh, nguoi, dangCo: ra.length ? '' : boiCanh.dangCo, da_co, thu: i + 1, tong: tep.length, khiChupLai: lai};
+        const cat = await giuAnh(ngang);
+        if (r.loai === 'to') {
+          const kq = await docTo(chu, r.doc_them, canh, {cat, bao, bo, con});
+          if (kq === 'MO') { hong(QUA_MO, lai); await bo; break; }
+          if (kq === 'TRONG') { hong('Nhận ra tờ điều trị nhưng không đọc được dòng nào trong cột diễn biến và y lệnh. Chụp thẳng, gần hơn, lấy cả hàng tiêu đề của bảng.', lai); await bo; break; }
+          if (!kq || kq === 'BO') break;
+          if (kq.khac) ra.length = 0;
+          ra.push(kq); continue;
+        }
+        // Từ 8 dòng chữ dài trở lên thì giống một trang bệnh án hơn là phiếu kết quả: hỏi lại, đừng bắt bác sĩ soát những con số nhặt lẫn trong câu.
+        const coSo = r.so.some(s => s.khoa !== 'tuoi'), giongTo = r.giong_to ?? chu.dong.filter(d => (d.b || d.a)?.chu.length > 34).length > 7;
+        if (!coSo || giongTo) {
+          const cau = r.qua_mo ? QUA_MO
+            : giongTo ? (mau().to ? 'Ảnh có nhiều chữ nhưng không thấy cột ngày giờ, diễn biến, y lệnh. Chụp lại sao cho thấy cả cột ngày giờ của tờ điều trị.' : 'Ảnh này giống cả trang tờ điều trị. Bản phần mềm đang có chưa đọc được tờ điều trị: nạp bản phần mềm mới rồi chụp lại.')
+            : r.so_dong ? 'Không nhận ra chỉ số nào trong ảnh. Chụp thẳng, đủ sáng, lấy trọn phiếu; phiếu phải in máy, chưa đọc được chữ viết tay.' : 'Không thấy chữ trong ảnh.';
+          const chon = await Promise.race([new Promise(ok => hong(cau, lai, coSo && (() => ok('PHIEU')))), bo]); if (chon !== 'PHIEU') break;
+        }
         r.so = [...r.so.filter(s => s.co.length), ...r.so.filter(s => !s.co.length)];
-        const m = await hoiLuong({viec: 'cat', khung: r.so.map(s => [s.khung_ten, s.khung_so]), dong: r.khung_gio}); if (!xong) break;
-        const kq = await Promise.race([soat(r, m, {...boiCanh, nguoi: ra.length ? {tuoi: ra[0].tuoi, gioi: ra[0].gioi} : boiCanh.nguoi, dangCo: ra.length ? '' : boiCanh.dangCo, thu: i + 1, tong: tep.length, khiChupLai: lai}), bo]);
+        const m = await hoiLuong(cat, {viec: 'phieu', khung: r.so.map(s => [s.khung_ten, s.khung_so]), dong: r.khung_gio}); if (!con()) break;
+        dongLuong(cat);
+        const kq = await Promise.race([soat(r, m, canh), bo]);
         if (kq === 'BO') break;
         ra.push(kq);
       } catch (e) {
-        if (!xong) break;
-        hong(e.message === 'BO_DOC_DUNG' ? 'Bộ đọc chữ dừng giữa chừng, thường do máy thiếu bộ nhớ. Đóng bớt ứng dụng khác rồi thử lại.' : `Đọc ảnh bị lỗi (${e.message}). Chụp lại hoặc gõ số bằng tay.`, lai); await bo; break;
-      }
+        if (!con()) break;
+        hong(LOI[e.message] || `Đọc ảnh bị lỗi (${e.message}). Chụp lại hoặc gõ số bằng tay.`, lai); await bo; break;
+      } finally { if (con()) dongHet(); }
     }
-    if (luong && !choDap) hoiLuong({viec: 'quen'}).catch(() => {});
-    if (xong) dong(null);
+    if (con()) dong(null);
     return ra;
   };
 }
-export const giaiPhong = dongLuong;
