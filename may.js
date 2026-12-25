@@ -39,8 +39,8 @@ def mo_goi():
             with open('/' + ten, 'wb') as f:
                 f.write(raw)
     os.remove('/goi.zip')
-    return ghi['ban'], '; '.join(ghi.get('thieu', []))
-ban, thieu = mo_goi()
+    return ghi['ban'], ghi.get('ngay', ''), '; '.join(ghi.get('thieu', []))
+ban, ngay, thieu = mo_goi()
 import sys
 sys.path[:0] = ['/phan_mem/ios/python']
 import bhyt_iphone, chay_thu_toan_bo
@@ -48,9 +48,9 @@ def chay(bao):
     return json.dumps(bhyt_iphone.chay('/vao', '/ra', lambda t: bao(json.dumps(t))), ensure_ascii=False)
 hoi = getattr(bhyt_iphone, 'hoi', None)      # gói cũ chưa có các mục tính và chụp ảnh
 mau = json.dumps(bhyt_iphone.mau(), ensure_ascii=False) if hoi else 'null'
-{'ban': ban, 'thieu': thieu, 'chay': chay, 'don': lambda: bhyt_iphone.don('/vao', '/ra'), 'mau': mau, 'hoi': hoi}
+{'ban': ban, 'ngay': ngay, 'thieu': thieu, 'chay': chay, 'don': lambda: bhyt_iphone.don('/vao', '/ra'), 'mau': mau, 'hoi': hoi}
 `);
-  bao('san_sang', {ban: cau.get('ban'), thieu: cau.get('thieu'), mau: JSON.parse(cau.get('mau'))});
+  bao('san_sang', {ban: cau.get('ban'), ngay: cau.get('ngay'), thieu: cau.get('thieu'), mau: JSON.parse(cau.get('mau'))});
 }
 
 function raHoSo(tep) {

@@ -39,7 +39,7 @@ function moMay(goi, khiXong) {
   // Tin còn sót của luồng đã dừng thì bỏ.
   nay.onmessage = ({data}) => may === nay && ({
     dap() { const c = choDap.get(data.ma); choDap.delete(data.ma); data.loi ? c?.hong(new Error(data.loi)) : c?.ok(data.kq); },
-    san_sang() { san = true; mau = data.mau || null; tinh.nap(mau, 'cu'); veNhap(); baoSan(); $('ban').textContent = 'Phần mềm ' + data.ban + (data.thieu ? '. Gói này thiếu: ' + data.thieu + '. Phần nào dựa vào các tệp ấy sẽ không chạy.' : ''); hien('chon', true); hien('doi_goi', true); khiXong?.(true); },
+    san_sang() { san = true; mau = data.mau || null; tinh.nap(mau, 'cu'); veNhap(); baoSan(); $('ban').textContent = 'Phần mềm ' + data.ban + (data.ngay ? ', gói tạo lúc ' + data.ngay : '') + (data.thieu ? '. Gói này thiếu: ' + data.thieu + '. Phần nào dựa vào các tệp ấy sẽ không chạy.' : ''); hien('chon', true); hien('doi_goi', true); khiXong?.(true); },
     khong_mo() { boMay('chua_co'); trangThai('Chưa có phần mềm trong máy.'); loi(chuLoi(data.loi)); hien('moi', true); khiXong?.(false); },
     tien_do() { const {thu, tong} = data.tin; $('chay_thanh').max = tong; $('chay_thanh').value = thu - 1; dangRa.chu = `Hồ sơ ${thu} trên ${tong}`; veGio(); },
     khong_chay() { const nen = dangRa?.nen; ketThuc(); nen ? nen(null, data.loi) : loi(data.loi); },

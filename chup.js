@@ -2,7 +2,6 @@
 import {$, hien, tao, nut, chonMot, manh, don} from './ve.js';
 import {soatTo, khungCan, NET_KEM} from './soat_to.js';
 
-const CANH = 4032;          // cạnh dài tối đa của ảnh
 const QUA_MO = 'Ảnh nhòe quá, đọc sẽ sai nhiều nên không dùng. Chụp lại: để máy song song với tờ giấy, gần hơn, đủ sáng, chờ nét rồi mới bấm.';
 const LOI = {
   KHONG_MO_BO_DOC: 'Không mở được bộ đọc chữ. Đóng hẳn ứng dụng rồi mở lại. Nếu vẫn vậy, mở ứng dụng một lần khi có mạng.',
@@ -25,15 +24,19 @@ const hoiLuong = (w, tin, chuyen = [], bao) => new Promise((xong, hong) => {
   w.postMessage(tin, chuyen);
 });
 
-// → {xoay, rong, cao, dong, anh: ảnh đã xoay đúng chiều}
+const canLuong = async (tep, ten) => { const w = await moLuong(tep, ten); if (!w) throw new Error('KHONG_MO_BO_DOC'); return w; };
+async function moAnh(tep) { const w = await canLuong('./cat_anh.js'), anh = await hoiLuong(w, {viec: 'mo', tep}); dongLuong(w); return anh; }
+// → {xoay, rong, cao, dong, anh: ảnh đã xoay đúng chiều}. Tìm xong các dòng chữ thì đóng bộ tìm rồi mới mở bộ đọc: hai bộ cùng mở là quá nhiều bộ nhớ.
 async function docAnh(anh, bao) {
-  const w = await moLuong('./doc_anh.js'); if (!w) throw new Error('KHONG_MO_BO_DOC');
-  const kq = await hoiLuong(w, {anh}, [anh], bao); dongLuong(w); return kq;
+  let kq = {anh};
+  for (const ten of ['tim', 'doc']) {
+    const w = await canLuong('./doc_anh.js', ten);
+    if (ten === 'tim') bao(0, 1, 'Đang tìm các dòng chữ');
+    kq = await hoiLuong(w, kq, [kq.anh], bao); dongLuong(w);
+  }
+  return kq;
 }
-async function giuAnh(anh) {
-  const w = await moLuong('./cat_anh.js'); if (!w) throw new Error('KHONG_MO_BO_DOC');
-  w.postMessage({anh}, [anh]); return w;
-}
+async function giuAnh(anh) { const w = await canLuong('./cat_anh.js'); w.postMessage({anh}, [anh]); return w; }
 // Hai bộ đọc chữ tiếng Việt, chỉ mở khi gặp tờ điều trị → [kết quả của từng bộ, hoặc null khi bộ ấy không chạy được]
 async function moViet() { const nay = luot, net = await moLuong('./doc_viet.js', 'net'); return [net, nay === luot ? await moLuong('./doc_viet.js', 'tu') : null]; }
 function docViet(ds, dai, bao) {
@@ -41,13 +44,6 @@ function docViet(ds, dai, bao) {
   return Promise.all(ds.map((w, i) => w && hoiLuong(w, {dai: dai[i]}, dai[i].map(x => (x.diem || x.pgm).buffer), (n, tong) => { da[i] = n; bao(da[0] + da[1], 2 * tong); }).catch(() => null).then(kq => { dongLuong(w); return kq; })));
 }
 
-async function moAnh(tep) {
-  const a = await createImageBitmap(tep), t = CANH / Math.max(a.width, a.height);
-  if (t >= 1) return a;
-  const c = new OffscreenCanvas(Math.round(a.width * t), Math.round(a.height * t)), b = c.getContext('2d');
-  b.imageSmoothingQuality = 'high'; b.drawImage(a, 0, 0, c.width, c.height); a.close();
-  const nho = c.transferToImageBitmap(); c.width = c.height = 0; return nho;
-}
 const hai = n => String(n).padStart(2, '0');
 
 // hoi: hỏi phần mềm trong gói; mau: bản khai ô nhập (để lấy các lựa chọn về người bệnh, loại mẫu)
@@ -154,8 +150,7 @@ export function moChup({hoi, mau}) {
       hien('soat_cuoi', false); $('soat_ten').textContent = tep.length > 1 ? `Ảnh ${i + 1} trên ${tep.length}` : 'Đọc ảnh';
       const bao = cho('Đang mở bộ đọc chữ'), lai = khiChupLai && (() => { dong(null); khiChupLai(); });
       try {
-        let anh; try { anh = await moAnh(f); } catch { hong('Không mở được ảnh này. Chọn ảnh khác hoặc chụp lại.', lai); await bo; break; }
-        if (!con()) break;
+        let anh; try { anh = await moAnh(f); } catch (e) { if (!con() || LOI[e.message]) throw e; hong('Không mở được ảnh này. Chọn ảnh khác hoặc chụp lại.', lai); await bo; break; }
         const {anh: ngang, ...chu} = await docAnh(anh, bao);
         // Ảnh sau trong cùng loạt nối tiếp ảnh trước: người bệnh đang giữ và những lần ghi đã có (``da_co``) lấy cả từ các ảnh vừa soát.
         const moi = ra.some(p => p.khac), da_co = [...(moi ? [] : boiCanh.da_co), ...ra.flatMap(p => p.muc || [])], r = await hoi('phieu', {...chu, nhan_to: true, da_co}); if (!con()) break;

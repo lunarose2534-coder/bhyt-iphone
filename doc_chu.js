@@ -97,13 +97,17 @@ export function catDai(anh, k, lat = false, cao = CAO, dai = Infinity) {
   return {rong, cao, diem: ra};
 }
 
+// Vùng số tạm, dùng lại từ dòng này sang dòng khác. Cấp mảng mới cho từng dòng thì mỗi trang bỏ lại vài trăm MB, Safari chưa kịp dọn là đầy bộ nhớ.
+const tam = {};
+const muon = (ten, n) => { if (!(tam[ten]?.length >= n)) tam[ten] = new Float32Array(n + (n >> 1)); return tam[ten].subarray(0, n); };
+
 // Độ nét của dải chữ: chỗ chuyển từ mực sang giấy gọn trong bao nhiêu điểm ảnh. Ảnh nhòe thì dấu thập phân mất trước tiên nên nơi dùng cần biết số này.
 export function doNet({rong, cao, diem}) {
-  const x = new Float32Array(rong * cao);
+  const x = muon('x', rong * cao), xep = muon('y', rong * cao);
   for (let i = 0, j = 0; i < x.length; i++, j += 3) x[i] = .299 * diem[j] + .587 * diem[j + 1] + .114 * diem[j + 2];
-  const xep = Float32Array.from(x).sort(), tuong = xep[Math.floor(xep.length * .95)] - xep[Math.floor(xep.length * .03)];
+  xep.set(x); xep.sort(); const tuong = xep[Math.floor(xep.length * .95)] - xep[Math.floor(xep.length * .03)];
   if (tuong < 8) return 0;
-  const g = new Float32Array((rong - 1) * cao);
+  const g = xep.subarray(0, (rong - 1) * cao);
   for (let v = 0, k = 0; v < cao; v++) for (let u = 1; u < rong; u++) g[k++] = Math.abs(x[v * rong + u] - x[v * rong + u - 1]);
   return Math.round(g.sort()[Math.floor(g.length * .98)] / tuong * 1e3) / 1e3;
 }
@@ -115,8 +119,8 @@ export function khoaMang() {
     if (ten in self) Object.defineProperty(self, ten, {value: cam, writable: false, configurable: false});
 }
 
-// Trả bộ nhớ của ảnh dùng xong ngay lúc đó. Safari dọn chậm, để tự nó dọn thì mỗi ảnh chụp nằm lại cả trăm MB.
-export function boAnh(...ds) { for (const d of ds) if (d) { if (d.data) d.data.buffer.transfer?.(0); else d.width = d.height = 0; } }
+// Trả ngay bộ nhớ của tờ vẽ, ảnh điểm hay mảng số lớn đã dùng xong. Để Safari tự dọn thì mỗi ảnh chụp nằm lại cả trăm MB.
+export function bo(...ds) { for (const d of ds) { const b = (d.data || d).buffer; if (b) b.transfer?.(0); else d.width = d.height = 0; } }
 export const veTo = (w, h) => { const c = new OffscreenCanvas(w, h), b = c.getContext('2d', {willReadFrequently: true}); b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high'; return [c, b]; };
 
 // Tám số bốn góc (như ``dong[].k``) → lại thành khung {x, y, r, c, g}
@@ -125,21 +129,19 @@ export const tuGoc = k => ({x: (k[0] + k[2] + k[4] + k[6]) / 4, y: (k[1] + k[3] 
 
 // Dải chữ → độ xám 0..255 với chữ đen trên nền trắng đều, hết bóng tay và vân màn hình. Nền ở mỗi chỗ là điểm sáng nhất quanh đó, lấy trung bình cho mượt.
 function trangNen({rong: W, cao: H, diem}) {
-  const n = W * H, x = new Float32Array(n);
+  const n = W * H, x = muon('x', n), y = muon('y', n), z = muon('z', n);
   for (let i = 0, j = 0; i < n; i++, j += 3) x[i] = .299 * diem[j] + .587 * diem[j + 1] + .114 * diem[j + 2];
-  const quet = (a, buoc, dai, so, cach, r, lonNhat) => {          // cửa sổ trượt bán kính r dọc theo một chiều
-    const ra = new Float32Array(n);
+  const quet = (a, ra, buoc, dai, so, cach, r, lonNhat) => {          // cửa sổ trượt bán kính r dọc theo một chiều
     for (let d = 0; d < so; d++) for (let i = 0, tong = 0; i < dai; i++) {
       if (lonNhat) { let m = 0; for (let j = Math.max(0, i - r); j <= Math.min(dai - 1, i + r); j++) m = Math.max(m, a[d * cach + j * buoc]); ra[d * cach + i * buoc] = m; continue; }
       if (!i) for (let j = -r; j <= r; j++) tong += a[d * cach + Math.min(dai - 1, Math.max(0, j)) * buoc];
       else tong += a[d * cach + Math.min(dai - 1, i + r) * buoc] - a[d * cach + Math.max(0, i - r - 1) * buoc];
       ra[d * cach + i * buoc] = tong / (2 * r + 1);
     }
-    return ra;
   }, k = Math.max(1, H >> 2);
-  let nen = quet(quet(x, 1, W, H, W, k, true), W, H, W, 1, k, true); nen = quet(quet(nen, 1, W, H, W, 2 * k, false), W, H, W, 1, 2 * k, false);
-  for (let i = 0; i < n; i++) x[i] = Math.min(255, x[i] / Math.max(1, nen[i]) * 255);
-  const toi = Float32Array.from(x).sort()[Math.floor(n * .02)], he = 255 / Math.max(30, 245 - toi);
+  quet(x, y, 1, W, H, W, k, true); quet(y, z, W, H, W, 1, k, true); quet(z, y, 1, W, H, W, 2 * k, false); quet(y, z, W, H, W, 1, 2 * k, false);
+  for (let i = 0; i < n; i++) x[i] = Math.min(255, x[i] / Math.max(1, z[i]) * 255);
+  y.set(x); const toi = y.sort()[Math.floor(n * .02)], he = 255 / Math.max(30, 245 - toi);
   return Uint8ClampedArray.from(x, v => (v - toi) * he);
 }
 
@@ -164,12 +166,14 @@ function giaiMa(ma, chac, bang, tl) {
   return {chu, tin, vt};
 }
 
+const moMau = async (ort, tai, tep) => ort.InferenceSession.create(await tai(tep), {executionProviders: ['wasm'], graphOptimizationLevel: 'all'});
+
 // Hai bộ đọc chữ tiếng Việt có dấu, chỉ dùng cho tờ điều trị. Mỗi bộ chạy ở một luồng nên trang đầy chữ không phải chờ gấp đôi.
 export const DAI_VIET = 1020;          // AsterNet không nhận dòng dài hơn
 export async function moDocViet(ort, tai) {          // AsterNet (MIT)
-  const s = await ort.InferenceSession.create(await tai('doc_viet.onnx'), {executionProviders: ['wasm'], graphOptimizationLevel: 'all'}), bang = ['', ...JSON.parse(new TextDecoder().decode(await tai('doc_viet.json')))];
+  const s = await moMau(ort, tai, 'doc_viet.onnx'), bang = ['', ...JSON.parse(new TextDecoder().decode(await tai('doc_viet.json')))];
   const chay = async ({rong, cao, diem}) => {
-    const w = Math.ceil(rong / 4) * 4, n = w * cao, x = new Float32Array(3 * n).fill(1);
+    const w = Math.ceil(rong / 4) * 4, n = w * cao, x = muon('vao', 3 * n).fill(1);
     for (let v = 0; v < cao; v++) for (let u = 0; u < rong; u++) { const i = v * w + u, j = (v * rong + u) * 3; x[i] = diem[j] / 127.5 - 1; x[n + i] = diem[j + 1] / 127.5 - 1; x[2 * n + i] = diem[j + 2] / 127.5 - 1; }
     const o = (await s.run({[s.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, cao, w])}))[s.outputNames[0]], [T, , C] = o.dims, y = o.data, ma = [], chac = [];
     for (let t = 0; t < T; t++) { const z = t * C; let k = 0; for (let i = 1; i < C; i++) if (y[z + i] > y[z + k]) k = i; ma.push(k); chac.push(Math.exp(y[z + k])); }
@@ -201,33 +205,36 @@ export async function moDocTu(Loi, tai) {          // Tesseract (Apache-2.0)
   };
 }
 
-export async function moBoDoc(ort, tai) {
-  const mo = async (tep, bang) => ({s: await ort.InferenceSession.create(await tai(tep), {executionProviders: ['wasm'], graphOptimizationLevel: 'all'}), bang: bang && ['', ...new TextDecoder().decode(await tai(bang)).split('\n'), ' ']});
-  const tim = await mo('tim.onnx'), lon = await mo('doc_lon.onnx', 'doc_lon.txt'), nho = await mo('doc_nho.onnx', 'doc_nho.txt');
-  const chay = (m, x, kich) => m.s.run({[m.s.inputNames[0]]: new ort.Tensor('float32', x, kich)});
-
-  // Chữ nhỏ thì bộ tìm hay bỏ sót nửa dòng mà không có dấu hiệu gì, nên tìm lại trên ảnh lớn hơn.
-  async function timKhung(anh) {
-    const ds = await timCo(anh, CANH_TIM), dai = ds.filter(k => k.r > 4 * k.c).map(k => k.c).sort((a, b) => a - b), canh = Math.max(anh.width, anh.height);
-    return canh > CANH_TIM && dai[dai.length >> 1] < CHU_NHO * canh ? timCo(anh, CANH_LON) : ds;
-  }
+// Bộ tìm dòng chữ: ảnh → các khung {x, y, r, c, g, diem}, toạ độ tính trên ảnh ấy
+export async function moTim(ort, tai) {
+  const s = await moMau(ort, tai, 'tim.onnx');
   async function timCo(anh, canh) {
     const tl = Math.min(1, canh / Math.max(anh.width, anh.height)), w = Math.max(32, Math.round(anh.width * tl / 32) * 32), h = Math.max(32, Math.round(anh.height * tl / 32) * 32);
     const [c, b] = veTo(w, h); b.drawImage(anh, 0, 0, w, h);
-    const tam = b.getImageData(0, 0, w, h), d = tam.data, n = w * h, x = new Float32Array(3 * n);
+    const nho = b.getImageData(0, 0, w, h), d = nho.data, n = w * h, x = new Float32Array(3 * n);
     for (let i = 0; i < n; i++) { x[i] = d[i * 4 + 2] / 127.5 - 1; x[n + i] = d[i * 4 + 1] / 127.5 - 1; x[2 * n + i] = d[i * 4] / 127.5 - 1; }
-    boAnh(c, tam);
-    const o = (await chay(tim, x, [1, 3, h, w]))[tim.s.outputNames[0]], sx = anh.width / w, sy = anh.height / h;
-    return khungChu(o.data, w, h).map(k => {         // về toạ độ ảnh gốc; hai chiều phóng gần bằng nhau
+    bo(c, nho);
+    const y = (await s.run({[s.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, h, w])}))[s.outputNames[0]].data, sx = anh.width / w, sy = anh.height / h, ra = khungChu(y, w, h);
+    bo(x, y);
+    return ra.map(k => {         // về toạ độ ảnh gốc; hai chiều phóng gần bằng nhau
       const p = goc4(k), q = chuNhat([[p[0] * sx, p[1] * sy], [p[2] * sx, p[3] * sy], [p[4] * sx, p[5] * sy], [p[6] * sx, p[7] * sy]].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
       return {...q, diem: k.diem};
     });
   }
+  // Chữ nhỏ thì bộ tìm hay bỏ sót nửa dòng mà không có dấu hiệu gì, nên tìm lại trên ảnh lớn hơn.
+  return async anh => {
+    const ds = await timCo(anh, CANH_TIM), dai = ds.filter(k => k.r > 4 * k.c).map(k => k.c).sort((a, b) => a - b), canh = Math.max(anh.width, anh.height);
+    return canh > CANH_TIM && dai[dai.length >> 1] < CHU_NHO * canh ? timCo(anh, CANH_LON) : ds;
+  };
+}
 
+// Hai bộ đọc: (ảnh, các khung đã tìm) → {anh: ảnh đã xoay đúng chiều, xoay, rong, cao, dong}
+export async function moDoc(ort, tai) {
+  const mo = async ten => ({s: await moMau(ort, tai, ten + '.onnx'), bang: ['', ...new TextDecoder().decode(await tai(ten + '.txt')).split('\n'), ' ']}), lon = await mo('doc_lon'), nho = await mo('doc_nho');
   async function doc(m, dai) {
-    const w = Math.max(192, dai.rong), n = w * CAO, x = new Float32Array(3 * n);
+    const w = Math.max(192, dai.rong), n = w * CAO, x = muon('vao', 3 * n).fill(0);
     for (let v = 0; v < CAO; v++) for (let u = 0; u < dai.rong; u++) { const i = v * w + u, j = (v * dai.rong + u) * 3; x[i] = dai.diem[j + 2] / 127.5 - 1; x[n + i] = dai.diem[j + 1] / 127.5 - 1; x[2 * n + i] = dai.diem[j] / 127.5 - 1; }
-    const {ma, chac} = await chay(m, x, [1, 3, CAO, w]);
+    const {ma, chac} = await m.s.run({[m.s.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, CAO, w])});
     return giaiMa(ma.data, chac.data, m.bang, w / dai.rong);
   }
   const chac = r => r.tin.length ? r.tin.reduce((a, b) => a + b) / r.tin.length : 0;
@@ -243,18 +250,16 @@ export async function moBoDoc(ort, tai) {
     return (doc_ ? 90 : 0) + (nguoc > xuoi + .02 * thu.length ? 180 : 0);     // số độ chữ đang bị quay theo chiều kim đồng hồ
   }
 
-  // anh: ImageBitmap → {anh: ảnh đã xoay đúng chiều, dong}
-  async function docAnh(anh, bao = () => {}) {
-    let khung = await timKhung(anh), [to, bv] = veTo(anh.width, anh.height); bv.drawImage(anh, 0, 0);
-    let diem = bv.getImageData(0, 0, anh.width, anh.height);
+  return async (anh, khung, bao) => {
+    const [c, b] = veTo(anh.width, anh.height); b.drawImage(anh, 0, 0);
+    let diem = b.getImageData(0, 0, anh.width, anh.height); bo(c);
     const xoay = khung.length ? await chieu(anh, khung, diem) : 0;
     if (xoay) {
-      const [W, H] = xoay % 180 ? [anh.height, anh.width] : [anh.width, anh.height], [t2, b2] = veTo(W, H), g = -xoay * Math.PI / 180;
+      const [W, H] = xoay % 180 ? [anh.height, anh.width] : [anh.width, anh.height], [c2, b2] = veTo(W, H), g = -xoay * Math.PI / 180;
       b2.translate(W / 2, H / 2); b2.rotate(g); b2.drawImage(anh, -anh.width / 2, -anh.height / 2);
       khung = khung.map(k => { const dx = k.x - anh.width / 2, dy = k.y - anh.height / 2; let q = k.g + g; while (q > Math.PI / 2) q -= Math.PI; while (q <= -Math.PI / 2) q += Math.PI; return {...k, x: W / 2 + dx * Math.cos(g) - dy * Math.sin(g), y: H / 2 + dx * Math.sin(g) + dy * Math.cos(g), g: q}; });
-      boAnh(to, diem); to = t2; b2.resetTransform(); diem = b2.getImageData(0, 0, W, H);
+      bo(diem); anh.close(); b2.resetTransform(); diem = b2.getImageData(0, 0, W, H); anh = c2.transferToImageBitmap();
     }
-    anh.close?.();          // trả lại bộ nhớ của ảnh gốc trước khi đọc từng dòng
     const dong = [];
     for (const [i, k] of khung.sort((a, b) => a.y - b.y).entries()) {
       if (k.c < 7) continue;
@@ -265,7 +270,6 @@ export async function moBoDoc(ort, tai) {
       if (a?.chu.length || b.chu.length) dong.push({k: goc4(kk).map(v => Math.round(v)), a, b, net: doNet(d)});
       bao(i + 1, khung.length);
     }
-    return {to, xoay, rong: to.width, cao: to.height, dong};
-  }
-  return {docAnh};
+    return {anh, xoay, rong: anh.width, cao: anh.height, dong};
+  };
 }
