@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+</head><body><script>
+/* Trang này chỉ hiện báo cáo. Chính sách ở trên không cho nó gọi ra ngoài dưới bất kỳ hình thức nào. */
+addEventListener('message',e=>{if(e.source!==parent||typeof e.data!=='string')return;
+const t=new DOMParser().parseFromString(e.data,'text/html');
+document.body.textContent='';t.querySelectorAll('style').forEach(s=>document.head.appendChild(document.importNode(s,true)));
+const s=document.createElement('style');s.textContent='main{padding:16px 14px calc(110px + env(safe-area-inset-bottom))}h1{font-size:23px}h1+p,#luu{display:none}.the{padding:12px 12px}button{min-height:36px}#thanh{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}#thanh #chep{background:#fff;color:#1d2733;font-weight:600}';
+document.head.appendChild(s);
+const lenh=[...t.body.querySelectorAll('script')].map(x=>{const c=x.textContent;x.remove();return c});
+[...t.body.childNodes].forEach(n=>document.body.appendChild(document.importNode(n,true)));
+document.addEventListener('click',v=>{const a=v.target.closest('a[href]');if(!a)return;v.preventDefault();const h=a.getAttribute('href');if(h[0]==='#'){const d=document.getElementById(h.slice(1));if(d)d.scrollIntoView()}});
+lenh.forEach(c=>{const x=document.createElement('script');x.textContent=c;document.body.appendChild(x)})},{once:true});
+parent.postMessage('san_sang','*');
+</script></body></html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rà hồ sơ">
+<meta name="theme-color" content="#f6f7f9">
+<title>Rà hồ sơ</title>
+<link rel="manifest" href="ung_dung.webmanifest"><link rel="apple-touch-icon" href="bieu_tuong_180.png"><link rel="icon" href="bieu_tuong_180.png">
+<link rel="stylesheet" href="kieu.css"></head>
+<body>
+<main id="nha">
+  <header><h1>Rà hồ sơ</h1><p id="trang_thai" role="status">Đang mở…</p></header>
+
+  <section id="moi" class="khoi" hidden>
+    <h2>Nạp phần mềm vào máy</h2>
+    <p>Chọn tệp <b>BHYT_IPHONE_GOI.zip</b> đã chuyển từ máy Mac sang. Chỉ làm một lần, và làm lại khi có bản mới.</p>
+    <button class="chinh" id="nap_goi" type="button">Chọn tệp phần mềm</button>
+  </section>
+
+  <section id="chon" class="khoi" hidden>
+    <button class="chinh" id="chon_tep" type="button">Chọn hồ sơ Word, PDF</button>
+    <button class="phu" id="chon_tm" type="button">Chọn cả thư mục</button>
+    <p class="nhe">Chọn được nhiều tệp một lần. Phiếu PDF của cùng người bệnh được gom theo mã in trên phiếu. Hồ sơ gốc không bị sửa và không rời khỏi máy.</p>
+  </section>
+
+  <section id="chay" class="khoi" hidden aria-live="polite">
+    <h2 id="chay_ten">Đang rà</h2>
+    <progress id="chay_thanh" max="1" value="0"></progress>
+    <p id="chay_chu" class="nhe"></p>
+    <p class="nhe">Giữ ứng dụng mở trên màn hình. Chuyển sang ứng dụng khác hoặc khóa máy thì iPhone tạm dừng việc rà.</p>
+    <button class="phu" id="dung" type="button">Dừng</button>
+  </section>
+
+  <p id="bao" class="bao" role="alert" hidden></p>
+
+  <section id="da_ra" hidden><h2>Báo cáo trên máy này</h2><ul id="ds"></ul>
+    <p class="nhe">Báo cáo có dữ liệu người bệnh. Ứng dụng tự xóa sau 7 ngày.</p>
+    <button class="phu" id="xoa_het" type="button">Xóa mọi báo cáo</button></section>
+
+  <footer><p id="ban" class="nhe"></p>
+    <p class="nhe">Bản nháp để rà soát. Không dùng để quyết định điều trị hay thanh toán.</p>
+    <button class="chu" id="doi_goi" type="button" hidden>Nạp bản phần mềm mới</button></footer>
+</main>
+
+<div id="xem" hidden>
+  <div class="thanh"><button type="button" id="ve">‹ Quay lại</button><span id="xem_ten"></span><button type="button" id="gui">Tệp Word, Excel</button></div>
+  <iframe id="khung" title="Báo cáo" sandbox="allow-scripts"></iframe>
+</div>
+
+<dialog id="hop"><h2 id="hop_ten"></h2><div id="hop_ds"></div><button class="phu" id="hop_dong" type="button">Đóng</button></dialog>
+<input type="file" id="tep" accept=".docx,.pdf" multiple hidden>
+<input type="file" id="thu_muc" webkitdirectory multiple hidden>
+<input type="file" id="goi" accept=".zip" hidden>
+<script type="module" src="ung_dung.js"></script>
+</body></html>

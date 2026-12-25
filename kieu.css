@@ -1,0 +1,27 @@
+:root{--chu:#1d2733;--nhe:#5b6875;--nen:#f6f7f9;--vien:#dfe4ea;--xanh:#0b5cad;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font:17px/1.45 -apple-system,system-ui,sans-serif;color:var(--chu);background:var(--nen);-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 24px)}
+h1{font-size:32px;line-height:1.15;margin:0;letter-spacing:-.01em}h2{font-size:20px;margin:0 0 6px}p{margin:8px 0}
+header{margin-bottom:20px}#trang_thai{color:var(--nhe);margin:4px 0 0}
+.nhe{color:var(--nhe);font-size:15px}
+.khoi{background:#fff;border:1px solid var(--vien);border-radius:14px;padding:16px;margin:0 0 20px}
+button{font:inherit;color:inherit;min-height:44px;border-radius:12px;border:1px solid #c4ccd5;background:#fff;padding:8px 16px;touch-action:manipulation}
+button:active{opacity:.7}button:focus-visible{outline:3px solid #7fb2e5;outline-offset:2px}button:disabled{opacity:.45}
+.chinh{display:block;width:100%;min-height:54px;background:var(--xanh);border-color:var(--xanh);color:#fff;font-weight:600}
+.phu{display:block;width:100%;margin-top:10px}.chu{border:0;background:none;color:var(--xanh);padding:8px 0}
+progress{width:100%;height:8px;accent-color:var(--xanh)}
+.bao{background:#fde8e8;border-radius:12px;padding:12px 16px;margin:0 0 20px}
+ul{list-style:none;margin:0;padding:0}
+#ds{background:#fff;border:1px solid var(--vien);border-radius:14px;overflow:hidden}
+#ds li{display:flex;align-items:stretch}#ds li+li{border-top:1px solid var(--vien)}
+#ds .mo{flex:1;text-align:left;border:0;border-radius:0;padding:12px 16px;min-width:0}#ds .mo b{display:block}
+#ds .xoa{border:0;border-radius:0;color:#a52a1e;font-size:15px}
+footer{margin-top:28px}
+#xem{position:fixed;inset:0;background:var(--nen);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.thanh{display:flex;align-items:center;gap:8px;padding:4px 8px;border-bottom:1px solid var(--vien);background:#fff}
+.thanh button{border:0;background:none;color:var(--xanh);padding:8px}.thanh span{flex:1;text-align:center;font-weight:600;font-size:15px}
+iframe{flex:1;width:100%;border:0;background:var(--nen)}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,480px);max-height:80vh;overflow:auto;color:inherit}dialog::backdrop{background:rgba(29,39,51,.45)}
+#hop_ds button{display:block;width:100%;text-align:left;margin-top:8px}
