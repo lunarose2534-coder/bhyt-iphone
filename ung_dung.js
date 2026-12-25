@@ -2,10 +2,12 @@ import * as kho from './kho.js';
 
 const $ = id => document.getElementById(id), hien = (id, co) => { $(id).hidden = !co; };
 const NGAY = 86400000, GIU = 7 * NGAY;
-let may = null, san = false, dangRa = null, manHinh = null, dongHo = null;
+let may = null, san = false, daLuu = null, dangRa = null, manHinh = null, dongHo = null;
 
 const loi = chu => { $('bao').textContent = chu || ''; hien('bao', !!chu); };
 const trangThai = chu => { $('trang_thai').textContent = chu; };
+// Chỉ nói «Không cần mạng» khi cả vỏ ứng dụng đã nằm trong máy (daLuu: null là đang lưu, false là lưu hỏng).
+const baoSan = () => trangThai('Sẵn sàng. ' + (daLuu ? 'Không cần mạng.' : daLuu === null ? 'Đang lưu ứng dụng vào máy, giữ mạng thêm một lát.' : 'Chưa dùng được khi không có mạng: đóng hẳn rồi mở lại khi có mạng.'));
 const KHONG_DOC = 'Không đọc được tệp đã chọn. Nếu tệp còn trên iCloud, mở ứng dụng Tệp, tải về máy rồi chọn lại.';
 const GOI_HONG = {BadZipFile: 'Tệp này không phải gói phần mềm cho iPhone.', GOI_SAI_DINH_DANG: 'Tệp này không phải gói phần mềm cho iPhone.', GOI_SAI_MA_BAM: 'Gói bị hỏng khi chuyển sang máy. Chuyển lại từ máy Mac rồi nạp lại.',
   GOI_THIEU_HOAC_THUA_TEP: 'Gói bị thiếu tệp. Chuyển lại từ máy Mac rồi nạp lại.'};
@@ -21,7 +23,7 @@ function moMay(goi, khiXong) {
   nay.onerror = () => { if (may !== nay) return; may = null; ketThuc(); trangThai('Phần mềm bị dừng.'); loi('Phần mềm dừng giữa chừng, thường do máy thiếu bộ nhớ. Đóng hẳn ứng dụng rồi mở lại, và rà ít hồ sơ hơn một lần.'); };
   // Tin còn sót của luồng đã dừng thì bỏ.
   nay.onmessage = ({data}) => may === nay && ({
-    san_sang() { san = true; trangThai('Sẵn sàng. Không cần mạng.'); $('ban').textContent = 'Phần mềm ' + data.ban + (data.thieu ? '. Gói này thiếu: ' + data.thieu + '. Phần nào dựa vào các tệp ấy sẽ không chạy.' : ''); hien('chon', true); hien('doi_goi', true); khiXong?.(true); },
+    san_sang() { san = true; baoSan(); $('ban').textContent = 'Phần mềm ' + data.ban + (data.thieu ? '. Gói này thiếu: ' + data.thieu + '. Phần nào dựa vào các tệp ấy sẽ không chạy.' : ''); hien('chon', true); hien('doi_goi', true); khiXong?.(true); },
     khong_mo() { trangThai('Chưa có phần mềm trong máy.'); loi(chuLoi(data.loi)); hien('moi', true); khiXong?.(false); },
     tien_do() { const {thu, tong} = data.tin; $('chay_thanh').max = tong; $('chay_thanh').value = thu - 1; dangRa.chu = `Hồ sơ ${thu} trên ${tong}`; veGio(); },
     khong_chay() { ketThuc(); loi(data.loi); },
@@ -142,9 +144,18 @@ $('goi').onchange = async e => {
 $('dung').onclick = () => { may?.terminate(); san = false; ketThuc(); trangThai('Đang dừng…'); moLai(); };
 $('xoa_het').onclick = async () => { if (confirm('Xóa mọi báo cáo trên máy này?')) { await kho.xoaHet(); veDanhSach(); } };
 
+async function luuVo() {
+  try {
+    const dk = await navigator.serviceWorker.register('./ngoai_tuyen.js'), moi = dk.installing || dk.waiting;
+    if (!dk.active) await new Promise((ok, hong) => { moi.onstatechange = () => moi.state === 'activated' ? ok() : moi.state === 'redundant' && hong(); });
+    daLuu = true;
+  } catch { daLuu = false; }
+  if (san) baoSan();
+}
+
 (async () => {
   try {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./ngoai_tuyen.js').catch(() => loi('Chưa lưu được ứng dụng để dùng khi không có mạng. Mở lại một lần khi có mạng.'));
+    luuVo();
     await veDanhSach();
     await moLai();
   } catch { trangThai('Không mở được kho trong máy.'); loi('Safari đang ở chế độ duyệt riêng tư hoặc máy hết chỗ. Mở ứng dụng từ biểu tượng trên màn hình chính.'); }
