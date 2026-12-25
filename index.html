@@ -9,8 +9,11 @@
 <link rel="manifest" href="ung_dung.webmanifest"><link rel="apple-touch-icon" href="bieu_tuong_180.png"><link rel="icon" href="bieu_tuong_180.png">
 <link rel="stylesheet" href="kieu.css"></head>
 <body>
-<main id="nha">
+<div id="nha">
+<p id="bao" class="bao" role="alert" hidden></p>
+<main id="ho_so">
   <header><h1>Rà hồ sơ</h1><p id="trang_thai" role="status">Đang mở…</p></header>
+  <p id="co_moi" class="ra_nen" hidden>Đã tải xong bản ứng dụng mới. <button id="mo_lai" type="button">Mở lại để dùng</button></p>
 
   <section id="moi" class="khoi" hidden>
     <h2>Nạp phần mềm vào máy</h2>
@@ -24,6 +27,21 @@
     <p class="nhe">Chọn được nhiều tệp một lần. Phiếu PDF của cùng người bệnh được gom theo mã in trên phiếu. Hồ sơ gốc không bị sửa và không rời khỏi máy.</p>
   </section>
 
+  <section id="tu_anh" class="khoi" hidden>
+    <h2>Bệnh án từ ảnh chụp</h2>
+    <p class="nhe">Chụp phiếu khí máu, xét nghiệm, sinh hiệu in máy của một người bệnh. Phần mềm đọc số cho bác sĩ soát, rồi tự rà như một bệnh án.</p>
+    <div class="chup"><button class="chinh" id="nhap_chup" type="button">Chụp phiếu</button><button id="nhap_chon" type="button">Chọn ảnh</button></div>
+    <div id="nhap_co" hidden>
+      <ul id="ds_anh"></ul>
+      <div class="o"><label for="nhap_tuoi">Tuổi</label><input id="nhap_tuoi" inputmode="decimal" autocomplete="off" enterkeyhint="done"><span class="dv">năm</span></div>
+      <div class="o doc"><span class="nhan">Giới</span><div id="nhap_gioi"></div></div>
+      <div class="o doc"><label for="nhap_cd">Chẩn đoán, nếu có</label><textarea id="nhap_cd" rows="2" autocomplete="off" placeholder="Ví dụ: Viêm phổi (J18.9)"></textarea></div>
+      <div id="nhap_ra" class="ra_nen"></div>
+      <button class="phu" id="nhap_ra_lai" type="button">Rà bệnh án này</button>
+    </div>
+    <button class="chu" id="nguoi_moi" type="button" hidden>Người bệnh khác</button>
+  </section>
+
   <section id="chay" class="khoi" hidden aria-live="polite">
     <h2 id="chay_ten">Đang rà</h2>
     <progress id="chay_thanh" max="1" value="0"></progress>
@@ -31,8 +49,6 @@
     <p class="nhe">Giữ ứng dụng mở trên màn hình. Chuyển sang ứng dụng khác hoặc khóa máy thì iPhone tạm dừng việc rà.</p>
     <button class="phu" id="dung" type="button">Dừng</button>
   </section>
-
-  <p id="bao" class="bao" role="alert" hidden></p>
 
   <section id="da_ra" hidden><h2>Báo cáo trên máy này</h2><ul id="ds"></ul>
     <p class="nhe">Báo cáo có dữ liệu người bệnh. Ứng dụng tự xóa sau 7 ngày.</p>
@@ -42,6 +58,21 @@
     <p class="nhe">Bản nháp để rà soát. Không dùng để quyết định điều trị hay thanh toán.</p>
     <button class="chu" id="doi_goi" type="button" hidden>Nạp bản phần mềm mới</button></footer>
 </main>
+<main id="tinh" hidden></main>
+<button type="button" id="tom" hidden></button>
+<nav id="the" aria-label="Các mục">
+  <button type="button" data-the="ho_so" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>Hồ sơ</button>
+  <button type="button" data-the="khi_mau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 6 7.2 6 11a6 6 0 0 1-12 0c0-3.8 3-7 6-11zM9 14.5a3 3 0 0 0 3 3"/></svg>Khí máu</button>
+  <button type="button" data-the="thang_diem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Thang điểm</button>
+  <button type="button" data-the="bom_tiem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l4 4M19 5l-3 3M14 6l4 4-8.5 8.5H5.5v-4zM5.5 18.5L3 21M11 9l2 2M8.5 11.5l2 2"/></svg>Bơm tiêm</button>
+</nav>
+</div>
+
+<div id="soat" hidden>
+  <div class="thanh"><button type="button" id="soat_bo">‹ Bỏ ảnh</button><span id="soat_ten"></span><i></i></div>
+  <div id="soat_than"></div>
+  <div id="soat_cuoi" hidden><button class="chinh" id="soat_dung" type="button"></button></div>
+</div>
 
 <div id="xem" hidden>
   <div class="thanh"><button type="button" id="ve">‹ Quay lại</button><span id="xem_ten"></span><button type="button" id="gui">Tệp Word, Excel</button></div>
@@ -52,5 +83,7 @@
 <input type="file" id="tep" accept=".docx,.pdf" multiple hidden>
 <input type="file" id="thu_muc" webkitdirectory multiple hidden>
 <input type="file" id="goi" accept=".zip" hidden>
+<input type="file" id="may_anh" accept="image/*" capture="environment" hidden>
+<input type="file" id="thu_vien" accept="image/*" multiple hidden>
 <script type="module" src="ung_dung.js"></script>
 </body></html>

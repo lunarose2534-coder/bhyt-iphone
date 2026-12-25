@@ -46,9 +46,11 @@ sys.path[:0] = ['/phan_mem/ios/python']
 import bhyt_iphone, chay_thu_toan_bo
 def chay(bao):
     return json.dumps(bhyt_iphone.chay('/vao', '/ra', lambda t: bao(json.dumps(t))), ensure_ascii=False)
-{'ban': ban, 'thieu': thieu, 'chay': chay, 'don': lambda: bhyt_iphone.don('/vao', '/ra')}
+hoi = getattr(bhyt_iphone, 'hoi', None)      # gói cũ chưa có các mục tính và chụp ảnh
+mau = json.dumps(bhyt_iphone.mau(), ensure_ascii=False) if hoi else 'null'
+{'ban': ban, 'thieu': thieu, 'chay': chay, 'don': lambda: bhyt_iphone.don('/vao', '/ra'), 'mau': mau, 'hoi': hoi}
 `);
-  bao('san_sang', {ban: cau.get('ban'), thieu: cau.get('thieu')});
+  bao('san_sang', {ban: cau.get('ban'), thieu: cau.get('thieu'), mau: JSON.parse(cau.get('mau'))});
 }
 
 function raHoSo(tep) {
@@ -68,11 +70,21 @@ function raHoSo(tep) {
   }
 }
 
+// Một câu hỏi, một câu đáp: tính một mục, hiểu các dòng chữ trong ảnh, ghép hồ sơ từ ảnh.
+function traLoi({ma, ten, du}) {
+  const kq = cau.get('hoi')(ten, JSON.stringify(du));
+  if (typeof kq === 'string') return bao('dap', {ma, kq: JSON.parse(kq)});
+  const b = kq.toJs().buffer; kq.destroy(); bao('dap', {ma, kq: b}, [b]);
+}
+
 self.onmessage = async ({data}) => {
   try {
     if (data.viec === 'mo') await moMay(data.goi);
+    else if (data.viec === 'hoi') traLoi(data);
     else raHoSo(data.tep);
   } catch (e) {
-    bao(data.viec === 'mo' ? 'khong_mo' : 'khong_chay', {loi: String(e && e.message || e).trim().split('\n').pop()});
+    const loi = String(e && e.message || e).trim().split('\n').pop();
+    if (data.viec === 'hoi') bao('dap', {ma: data.ma, loi});
+    else bao(data.viec === 'mo' ? 'khong_mo' : 'khong_chay', {loi});
   }
 };

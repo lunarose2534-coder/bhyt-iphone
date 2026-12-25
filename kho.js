@@ -15,6 +15,9 @@ async function lam(bang, kieu, viec) {
 }
 export const layGoi = () => lam('goi', 'readonly', k => k.get('goi'));
 export const catGoi = goi => lam('goi', 'readwrite', k => k.put(goi, 'goi'));
+export const layNhap = () => lam('goi', 'readonly', k => k.get('nhap'));          // bệnh án đang ghép từ ảnh, nằm cùng bảng để khỏi đổi phiên bản kho
+export const catNhap = n => lam('goi', 'readwrite', k => k.put(n, 'nhap'));
+export const xoaNhap = () => lam('goi', 'readwrite', k => k.delete('nhap'));
 export const catBaoCao = b => lam('bao_cao', 'readwrite', k => k.put(b));
 export const cacBaoCao = () => lam('bao_cao', 'readonly', k => k.getAll());
 export const xoaBaoCao = id => lam('bao_cao', 'readwrite', k => k.delete(id));
